@@ -15,7 +15,7 @@ import { ChatInput } from '../components/ChatInput';
 import { EmptyState } from '../components/EmptyState';
 import { ModelBanner } from '../components/ModelBanner';
 import { Colors } from '../theme/colors';
-import { Message, ImageAttachment } from '../types';
+import { FileAttachment, ImageAttachment, Message, WebSearchResult } from '../types';
 
 /**
  * Tracks the keyboard height frame-by-frame (shared value, UI thread).
@@ -84,8 +84,22 @@ export function ChatScreen({ onOpenModels }: { onOpenModels?: () => void }) {
     }
   }, [messages.length, messages[messages.length - 1]?.content, scrollToEndIfNeeded]);
 
-  const handleSend = (text: string, images: ImageAttachment[] = []) => {
-    sendMessage(text, images.length > 0 ? { images } : undefined);
+  const handleSend = (
+    text: string,
+    images: ImageAttachment[] = [],
+    files: FileAttachment[] = [],
+    webResults: WebSearchResult[] = [],
+  ) => {
+    sendMessage(
+      text,
+      images.length > 0 || files.length > 0 || webResults.length > 0
+        ? {
+            ...(images.length > 0 ? { images } : {}),
+            ...(files.length > 0 ? { files } : {}),
+            ...(webResults.length > 0 ? { webResults } : {}),
+          }
+        : undefined,
+    );
   };
 
   const renderItem = useCallback(

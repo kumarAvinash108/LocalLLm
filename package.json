@@ -46,6 +46,9 @@
     "bump:patch": "node scripts/bump-version.mjs --patch",
     "bump:minor": "node scripts/bump-version.mjs --minor",
     "bump:major": "node scripts/bump-version.mjs --major",
+    "test:files": "node --experimental-strip-types --import ./scripts/register-ts-resolver.mjs scripts/test-file-parser.ts",
+    "test:web": "node --experimental-strip-types --import ./scripts/register-ts-resolver.mjs scripts/test-web-search.ts",
+    "test": "npm run test:files && npm run test:web",
     "setup-hooks": "bash scripts/setup-hooks.sh"
   },
   "private": true

@@ -55,6 +55,9 @@ Key files:
 | `src/services/ocr.ts` | On-device OCR (Mirage / ML Kit) — image pixels → prompt text |
 | `src/services/imageRecognition.ts` | On-device image recognition — photo → object/scene labels |
 | `src/services/chatImages.ts` | Image picking/persisting + parallel OCR + labeling per attachment |
+| `src/services/fileParser.ts` | Pure-TS offline file text extractor — PDF, DOCX/PPTX/XLSX/ODT/EPUB/ZIP, RTF, HTML, code & plain text (no extra native deps) |
+| `src/services/chatFiles.ts` | System document picker for **any file type** + persistence & on-device extraction (max 3 files / 25 MB per message) |
+| `src/services/filePrompt.ts` | Relevance-based excerpt selection so large documents fit the model's context window |
 | `src/services/chatExport.ts` | Chat export & sharing (Markdown, plain text, JSON backup, and JSON file import) |
 | `src/context/ModelContext.tsx` | Download/load/import state for the UI (progress, errors, persistence; exposes `download`, `downloadFromUrl`, `importFromDevice`) |
 | `src/context/ChatContext.tsx` | Chat history + streaming inference (calls `llm.chatCompletion`) + chat backup import |
@@ -147,6 +150,29 @@ All visual understanding results are injected into the prompt as text so the
 on-device GGUF model can answer questions like "what's in this photo?" or
 "summarize the receipt" 100% offline.
 
+### Chat with uploaded files (offline document reading)
+
+Tap the **paperclip** icon in the chat input to upload files — PDF, TXT,
+Markdown, DOCX, PPTX, XLSX, CSV, HTML, RTF, EPUB, source code, logs, or
+literally any other file (up to 3 per message, 25 MB each). Text is
+extracted **entirely on-device** in pure TypeScript — no network calls, no
+extra native libraries:
+
+- **PDF:** uncompressed & FlateDecode streams, compressed object streams,
+  ToUnicode CMaps, multi-page page-tree order.
+- **Office & e-books:** DOCX, PPTX, XLSX, ODT/ODS/ODP, EPUB, generic ZIP
+  listings — all read from the archive directly.
+- **Everything else:** RTF, HTML/XHTML, plain text, Markdown, CSV/JSON/YAML,
+  source code, UTF-8/UTF-16 with BOM — plus magic-byte sniffing as a
+  universal fallback (binary files are reported as unsupported instead of
+  being mangled).
+
+Extracted text is injected into the prompt as quoted file content, and for
+large documents only the excerpts relevant to your question are selected,
+so you can ask things like "what's the refund policy in this handbook?" or
+"summarize this report" fully offline. Follow-up questions keep working
+even after the original attachment scrolls out of the context window.
+
 ### App size optimizations
 
 The Android build is optimized for compact device footprints:
@@ -209,6 +235,7 @@ model's Hugging Face page before downloading.
 | `npm start` | Start Metro (dev-client only; needs native build) |
 | `npm run android` / `npm run ios` | Start + open platform |
 | `npx tsc --noEmit` | Typecheck |
+| `npm run test:files` | Offline file-parser & prompt-excerpt tests (pure Node, no device needed) |
 
 ## License
 

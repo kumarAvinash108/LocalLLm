@@ -25,7 +25,20 @@
     "visionIncluded": "image(s) • text + objects read offline",
     "labelsIncluded": "objects recognized",
     "labelsNone": "Nothing recognizable found in image(s)",
-    "visionUnavailable": "Image analysis unavailable (vision needs a dev build)"
+    "visionUnavailable": "Image analysis unavailable (vision needs a dev build)",
+    "attachFile": "Upload file (PDF, TXT, Docs)",
+    "askAboutFiles": "Ask about the file(s)...",
+    "askAboutAttachments": "Ask about the attached files & images...",
+    "readingFiles": "Reading file(s) on-device…",
+    "filesReadOffline": "file(s) • read offline",
+    "fileLimitTitle": "Limit reached",
+    "fileLimitMessage": "You can attach up to 3 files per message.",
+    "attachFileError": "Could not attach file",
+    "webSearch": "Toggle web search",
+    "searchingWeb": "Searching the web…",
+    "webSearchOn": "web search on — live results will be used",
+    "searchFailedTitle": "Web search failed",
+    "sendWithoutSearch": "Send without search"
   },
   "sidebar": {
     "title": "Chat History",

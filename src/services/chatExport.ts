@@ -44,6 +44,22 @@ function formatMessageImages(m: Message): string {
   return lines.join('\n');
 }
 
+function formatMessageFiles(m: Message): string {
+  if (!m.files || m.files.length === 0) return '';
+  return m.files
+    .map((f) => {
+      const note = f.extractNote ? ` — ${f.extractNote}` : '';
+      return `*[Attached File: ${f.name} (${f.fileType.toUpperCase()})${note}]*`;
+    })
+    .join('\n');
+}
+
+function formatMessageWebResults(m: Message): string {
+  if (!m.webResults || m.webResults.length === 0) return '';
+  const lines = m.webResults.map((r, i) => `${i + 1}. [${r.title}](${r.url})`);
+  return `*[Web search results]*\n${lines.join('\n')}`;
+}
+
 /**
  * Converts a Conversation to a clean, readable Markdown string.
  */
@@ -64,6 +80,16 @@ export function conversationToMarkdown(conversation: Conversation): string {
     const imgText = formatMessageImages(msg);
     if (imgText) {
       lines.push(`${imgText}\n`);
+    }
+
+    const fileText = formatMessageFiles(msg);
+    if (fileText) {
+      lines.push(`${fileText}\n`);
+    }
+
+    const webText = formatMessageWebResults(msg);
+    if (webText) {
+      lines.push(`${webText}\n`);
     }
 
     if (msg.content) {
@@ -93,6 +119,18 @@ export function conversationToPlainText(conversation: Conversation): string {
 
     if (msg.images && msg.images.length > 0) {
       lines.push(`[Attached ${msg.images.length} image(s)]`);
+    }
+
+    if (msg.files && msg.files.length > 0) {
+      lines.push(
+        `[Attached files: ${msg.files.map((f) => `${f.name} (${f.fileType})`).join(', ')}]`,
+      );
+    }
+
+    if (msg.webResults && msg.webResults.length > 0) {
+      lines.push(
+        `[Web search results: ${msg.webResults.map((r, i) => `${i + 1}. ${r.title} — ${r.url}`).join(' | ')}]`,
+      );
     }
 
     if (msg.content) {
@@ -244,6 +282,8 @@ export async function importConversationsFromFile(): Promise<Conversation[]> {
             content: m.content || '',
             timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
             images: m.images,
+            files: m.files,
+            webResults: m.webResults,
           })),
           createdAt: typeof conv.createdAt === 'number' ? conv.createdAt : Date.now(),
           updatedAt: typeof conv.updatedAt === 'number' ? conv.updatedAt : Date.now(),

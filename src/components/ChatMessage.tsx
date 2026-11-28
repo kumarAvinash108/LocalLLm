@@ -1,9 +1,10 @@
 import React, { memo, useState } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Message } from '../types';
+import { FileAttachment, Message, WebSearchResult } from '../types';
 import { Colors } from '../theme/colors';
 import { formatLabels } from '../services/imageRecognition';
+import { formatFileSize } from '../services/fileParser';
 import { shareMessageText } from '../services/chatExport';
 
 interface ChatMessageProps {
@@ -76,6 +77,124 @@ function VisionNote({ message }: { message: Message }) {
   );
 }
 
+function FileAttachmentsBlock({ files }: { files: FileAttachment[] }) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  if (files.length === 0) return null;
+
+  return (
+    <View style={styles.fileList}>
+      {files.map((file) => {
+        const hasText = file.extractState === 'done' && !!file.extractedText;
+        const expanded = expandedId === file.id;
+        const metaParts = [
+          file.fileType.toUpperCase(),
+          formatFileSize(file.size),
+          file.extractNote,
+        ].filter(Boolean);
+        const preview = file.extractedText
+          ? file.extractedText.length > 1500
+            ? `${file.extractedText.slice(0, 1500).trimEnd()}\n…`
+            : file.extractedText
+          : '';
+
+        return (
+          <View key={file.id} style={styles.fileCard}>
+            <TouchableOpacity
+              style={styles.fileCardHeader}
+              onPress={() => hasText && setExpandedId(expanded ? null : file.id)}
+              activeOpacity={hasText ? 0.7 : 1}>
+              <Ionicons
+                name={file.fileType === 'zip' ? 'archive-outline' : 'document-text-outline'}
+                size={16}
+                color={hasText ? Colors.dark.primary : Colors.dark.warning}
+              />
+              <View style={styles.fileCardInfo}>
+                <Text style={styles.fileCardName} numberOfLines={1}>
+                  {file.name}
+                </Text>
+                <Text style={styles.fileCardMeta} numberOfLines={2}>
+                  {metaParts.join(' · ')}
+                </Text>
+              </View>
+              {hasText && (
+                <Ionicons
+                  name={expanded ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={Colors.dark.textTertiary}
+                />
+              )}
+            </TouchableOpacity>
+            {expanded && !!preview && (
+              <Text style={styles.ocrText} selectable>
+                {preview}
+              </Text>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function hostOf(url: string): string {
+  const m = url.match(/^https?:\/\/([^/?#]+)/i);
+  return m ? m[1].replace(/^www\./, '') : url;
+}
+
+function WebResultsBlock({ results }: { results: WebSearchResult[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (results.length === 0) return null;
+
+  return (
+    <View style={styles.fileList}>
+      <View style={styles.fileCard}>
+        <TouchableOpacity
+          style={styles.fileCardHeader}
+          onPress={() => setExpanded((v) => !v)}
+          activeOpacity={0.7}>
+          <Ionicons name="globe-outline" size={16} color={Colors.dark.primary} />
+          <View style={styles.fileCardInfo}>
+            <Text style={styles.fileCardName}>
+              {results.length} web result{results.length > 1 ? 's' : ''} · DuckDuckGo
+            </Text>
+            <Text style={styles.fileCardMeta}>Used for an up-to-date answer · tap to open</Text>
+          </View>
+          <Ionicons
+            name={expanded ? 'chevron-up' : 'chevron-down'}
+            size={14}
+            color={Colors.dark.textTertiary}
+          />
+        </TouchableOpacity>
+        {expanded && (
+          <View style={styles.webResultList}>
+            {results.map((r, idx) => (
+              <TouchableOpacity
+                key={`${r.url}-${idx}`}
+                style={styles.webResultRow}
+                onPress={() => {
+                  Linking.openURL(r.url).catch(() => {});
+                }}
+                activeOpacity={0.7}>
+                <Text style={styles.webResultTitle} numberOfLines={1}>
+                  {`${idx + 1}. ${r.title}`}
+                </Text>
+                <Text style={styles.webResultUrl} numberOfLines={1}>
+                  {hostOf(r.url)}
+                </Text>
+                {!!r.snippet && (
+                  <Text style={styles.webResultSnippet} numberOfLines={2}>
+                    {r.snippet}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
 // Memoized: every streaming token re-renders the chat list, and without
 // memo every bubble (not just the streaming one) would re-render each
 // time — wasted layout/GPU work that drains battery during generation.
@@ -83,6 +202,8 @@ export const ChatMessage = memo(function ChatMessage({ message, isLast }: ChatMe
   const isUser = message.role === 'user';
   const isAssistant = message.role === 'assistant';
   const images = message.images ?? [];
+  const files = message.files ?? [];
+  const webResults = message.webResults ?? [];
 
   if (isAssistant && !message.content) {
     return (
@@ -117,6 +238,8 @@ export const ChatMessage = memo(function ChatMessage({ message, isLast }: ChatMe
           styles.bubble,
           isUser ? styles.userBubble : styles.assistantBubble,
         ]}>
+        {files.length > 0 && <FileAttachmentsBlock files={files} />}
+        {webResults.length > 0 && <WebResultsBlock results={webResults} />}
         {images.length > 0 && (
           <View style={styles.imageGrid}>
             {images.map((img) => (
@@ -211,6 +334,62 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
     marginBottom: 6,
+  },
+  fileList: {
+    gap: 6,
+    marginBottom: 6,
+  },
+  fileCard: {
+    backgroundColor: 'rgba(0,0,0,0.22)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  fileCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fileCardInfo: {
+    flex: 1,
+  },
+  fileCardName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.dark.text,
+  },
+  fileCardMeta: {
+    fontSize: 11,
+    color: Colors.dark.textSecondary,
+    marginTop: 1,
+  },
+  webResultList: {
+    marginTop: 6,
+    gap: 6,
+  },
+  webResultRow: {
+    backgroundColor: 'rgba(0,0,0,0.18)',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  webResultTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.dark.text,
+  },
+  webResultUrl: {
+    fontSize: 11,
+    color: Colors.dark.primary,
+    marginTop: 1,
+  },
+  webResultSnippet: {
+    fontSize: 11,
+    color: Colors.dark.textSecondary,
+    marginTop: 2,
+    lineHeight: 15,
   },
   attachedImage: {
     width: 140,

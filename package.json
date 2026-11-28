@@ -1,6 +1,6 @@
 {
   "name": "localllm",
-  "version": "1.0.7",
+  "version": "1.1.0",
   "main": "index.ts",
   "dependencies": {
     "@babel/core": "^7.26.0",

@@ -89,7 +89,7 @@ function fileIconName(fileType: string): keyof typeof Ionicons.glyphMap {
 }
 
 export function ChatInput({ onSend, disabled, onStop, isGenerating }: ChatInputProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<ImageAttachment[]>([]);
   const [files, setFiles] = useState<FileAttachment[]>([]);
@@ -97,6 +97,7 @@ export function ChatInput({ onSend, disabled, onStop, isGenerating }: ChatInputP
   const [attachingKind, setAttachingKind] = useState<'image' | 'file' | null>(null);
   const [webSearchOn, setWebSearchOn] = useState(false);
   const [searching, setSearching] = useState(false);
+  const searchInFlightRef = useRef(false);
   const inputRef = useRef<TextInput>(null);
   const insets = useSafeAreaInsets();
 
@@ -218,21 +219,22 @@ export function ChatInput({ onSend, disabled, onStop, isGenerating }: ChatInputP
     if (
       (!trimmed && attachments.length === 0 && files.length === 0) ||
       disabled ||
+      isGenerating ||
       attaching ||
-      searching
+      searching ||
+      searchInFlightRef.current
     ) {
       return;
     }
 
     // Web search needs a text query — skip for file/image-only sends.
     if (webSearchOn && trimmed) {
+      searchInFlightRef.current = true;
       setSearching(true);
+      let results: WebSearchResult[] | null = null;
       try {
-        const results = await searchWeb(trimmed);
-        setSearching(false);
-        commitSend(trimmed, results);
+        results = await searchWeb(trimmed, { lang: i18n.language });
       } catch (e) {
-        setSearching(false);
         const message = e instanceof Error ? e.message : 'Please try again.';
         Alert.alert(t('chat.searchFailedTitle', 'Web search failed'), message, [
           {
@@ -241,7 +243,11 @@ export function ChatInput({ onSend, disabled, onStop, isGenerating }: ChatInputP
           },
           { text: t('settings.cancel', 'Cancel'), style: 'cancel' },
         ]);
+      } finally {
+        searchInFlightRef.current = false;
+        setSearching(false);
       }
+      if (results) commitSend(trimmed, results);
       return;
     }
 
@@ -250,7 +256,11 @@ export function ChatInput({ onSend, disabled, onStop, isGenerating }: ChatInputP
 
   const hasAttachments = attachments.length > 0 || files.length > 0;
   const sendable =
-    (text.trim().length > 0 || hasAttachments) && !disabled && !attaching && !searching;
+    (text.trim().length > 0 || hasAttachments) &&
+    !disabled &&
+    !isGenerating &&
+    !attaching &&
+    !searching;
 
   const placeholderText =
     files.length > 0 && attachments.length > 0
@@ -360,7 +370,7 @@ export function ChatInput({ onSend, disabled, onStop, isGenerating }: ChatInputP
           <TouchableOpacity
             style={[styles.attachButton, webSearchOn && styles.webSearchActive]}
             onPress={() => setWebSearchOn((v) => !v)}
-            disabled={disabled || searching}
+            disabled={disabled || isGenerating || searching}
             activeOpacity={0.7}
             accessibilityLabel={t('chat.webSearch', 'Toggle web search')}
             accessibilityState={{ selected: webSearchOn }}>
@@ -415,7 +425,7 @@ export function ChatInput({ onSend, disabled, onStop, isGenerating }: ChatInputP
             placeholderTextColor={Colors.dark.textTertiary}
             multiline
             maxLength={8000}
-            editable={!disabled}
+            editable={!disabled && !searching}
             onSubmitEditing={handleSend}
             blurOnSubmit={false}
           />

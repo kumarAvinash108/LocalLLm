@@ -2,7 +2,7 @@ import { Share } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
-import { Conversation, Message } from '../types';
+import { Conversation, Message, WebSearchResult } from '../types';
 import { formatLabels } from './imageRecognition';
 
 export type ExportFormat = 'markdown' | 'text' | 'json';
@@ -240,6 +240,41 @@ export async function exportConversationFile(
 }
 
 /**
+ * Backups are user-provided files: keep only well-formed, http(s) web
+ * results so a malformed/malicious import cannot crash or navigate to an
+ * unexpected scheme when a result row is tapped.
+ */
+function normalizeImportedWebResults(value: unknown): WebSearchResult[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: WebSearchResult[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Partial<WebSearchResult>;
+    if (
+      typeof r.title !== 'string' ||
+      typeof r.url !== 'string' ||
+      !/^https?:\/\//i.test(r.url)
+    ) {
+      continue;
+    }
+    const snippet = typeof r.snippet === 'string' ? r.snippet : '';
+    const source =
+      r.source === 'wikipedia' ||
+      r.source === 'duckduckgo-instant' ||
+      r.source === 'duckduckgo'
+        ? r.source
+        : undefined;
+    out.push({
+      title: r.title,
+      url: r.url,
+      snippet,
+      ...(source ? { source } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/**
  * Prompts user to select a JSON backup file and parses it into Conversation objects.
  */
 export async function importConversationsFromFile(): Promise<Conversation[]> {
@@ -283,7 +318,7 @@ export async function importConversationsFromFile(): Promise<Conversation[]> {
             timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
             images: m.images,
             files: m.files,
-            webResults: m.webResults,
+            webResults: normalizeImportedWebResults(m.webResults),
           })),
           createdAt: typeof conv.createdAt === 'number' ? conv.createdAt : Date.now(),
           updatedAt: typeof conv.updatedAt === 'number' ? conv.updatedAt : Date.now(),

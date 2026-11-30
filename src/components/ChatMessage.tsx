@@ -1,7 +1,7 @@
 import React, { memo, useState } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { FileAttachment, Message, WebSearchResult } from '../types';
+import { FileAttachment, Message, WebSearchResult, WebSearchSource } from '../types';
 import { Colors } from '../theme/colors';
 import { formatLabels } from '../services/imageRecognition';
 import { formatFileSize } from '../services/fileParser';
@@ -141,9 +141,22 @@ function hostOf(url: string): string {
   return m ? m[1].replace(/^www\./, '') : url;
 }
 
+function sourceLabel(source?: WebSearchSource): string {
+  switch (source) {
+    case 'wikipedia':
+      return 'Wikipedia';
+    case 'duckduckgo-instant':
+      return 'DuckDuckGo answers';
+    default:
+      // Results saved before the fallback chain existed have no source.
+      return 'DuckDuckGo';
+  }
+}
+
 function WebResultsBlock({ results }: { results: WebSearchResult[] }) {
   const [expanded, setExpanded] = useState(false);
   if (results.length === 0) return null;
+  const providers = Array.from(new Set(results.map((r) => sourceLabel(r.source))));
 
   return (
     <View style={styles.fileList}>
@@ -155,7 +168,8 @@ function WebResultsBlock({ results }: { results: WebSearchResult[] }) {
           <Ionicons name="globe-outline" size={16} color={Colors.dark.primary} />
           <View style={styles.fileCardInfo}>
             <Text style={styles.fileCardName}>
-              {results.length} web result{results.length > 1 ? 's' : ''} · DuckDuckGo
+              {results.length} web result{results.length > 1 ? 's' : ''} ·{' '}
+              {providers.join(' + ')}
             </Text>
             <Text style={styles.fileCardMeta}>Used for an up-to-date answer · tap to open</Text>
           </View>

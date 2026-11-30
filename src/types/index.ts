@@ -53,6 +53,9 @@ export interface FileAttachment {
   extractNote?: string;
 }
 
+/** Which keyless provider supplied a web result. */
+export type WebSearchSource = 'duckduckgo' | 'duckduckgo-instant' | 'wikipedia';
+
 export interface WebSearchResult {
   /** Result headline as shown on the search page. */
   title: string;
@@ -60,6 +63,11 @@ export interface WebSearchResult {
   url: string;
   /** Short description snippet from the results page. */
   snippet: string;
+  /**
+   * Provider that supplied this result. Absent on chats saved before the
+   * multi-provider fallback was added — treat those as DuckDuckGo.
+   */
+  source?: WebSearchSource;
 }
 
 export interface Message {

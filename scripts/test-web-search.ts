@@ -8,14 +8,20 @@
  */
 import assert from 'node:assert/strict';
 import {
+  MAX_QUERY_CHARS,
   MAX_SNIPPET_CHARS,
   MAX_SEARCH_RESULTS,
+  WebSearchError,
+  clearSearchCache,
   decodeHtmlEntities,
   resolveDdgHref,
   isBlockedPage,
   parseHtmlResults,
   parseLiteResults,
+  parseInstantAnswer,
+  parseWikipediaSearch,
   formatWebResultsForPrompt,
+  searchWeb,
 } from '../src/services/webSearch';
 import type { WebSearchResult } from '../src/types';
 
@@ -252,5 +258,243 @@ for (const budget of [400, 900, 1500, 2600]) {
 }
 // Budget smaller than the header → empty string rather than overflow
 assert.equal(formatWebResultsForPrompt(greedy, 'q', 50), '');
+
+// Very long queries are bounded before they reach the prompt header
+const hugeQuery = 'q'.repeat(MAX_QUERY_CHARS * 3);
+const longQueryBlock = formatWebResultsForPrompt(sampleResults, hugeQuery);
+assert.ok(longQueryBlock.length > 0);
+assert.ok(!longQueryBlock.includes(hugeQuery), 'query is truncated to MAX_QUERY_CHARS');
+
+// ---------------------------------------------------------------------------
+// 8. Parser robustness (extra classes / attribute order, ads, false positives)
+// ---------------------------------------------------------------------------
+
+const reorderedHtml = htmlFixture
+  .replace(
+    '<a rel="nofollow" class="result__a"',
+    '<a class="result__a extra-class" rel="nofollow"',
+  )
+  .replace('<a class="result__snippet"', '<a class="extra result__snippet"');
+const reorderedResults = parseHtmlResults(reorderedHtml);
+assert.equal(reorderedResults.length, 2, 'extra/reordered classes still parse');
+assert.equal(reorderedResults[0].title, 'Pocket LLM for Android (Local LLM Server, Offline & Private)');
+
+const reorderedLite = liteFixture
+  .replace("class='result-link'", "class='result-link extra'")
+  .replace("class='result-snippet'", "class='extra result-snippet'");
+assert.equal(parseLiteResults(reorderedLite).length, 2, 'extra lite classes still parse');
+
+// A search *about* anomalies/CAPTCHAs must not be mistaken for a block page.
+const anomalyResultsFixture = `<html><body>
+  <div class="result results_links results_links_deep web-result">
+    <a class="result__a" href="https://example.com/anomaly-detection">Anomaly detection &amp; CAPTCHA handling</a>
+    <a class="result__snippet" href="https://example.com/anomaly-detection">How anomaly detection and CAPTCHA challenges work.</a>
+  </div>
+</body></html>`;
+assert.ok(!isBlockedPage(anomalyResultsFixture), 'generic words do not trigger block detection');
+assert.equal(parseHtmlResults(anomalyResultsFixture).length, 1);
+
+// Sponsored DuckDuckGo links are skipped.
+const adFixture = `<html><body>
+  <a class="result__a" href="//duckduckgo.com/y.js?ad_provider=bing&ad_domain=shop.example">Buy now</a>
+  <a class="result__snippet">Sponsored</a>
+</body></html>`;
+assert.deepEqual(parseHtmlResults(adFixture), [], 'ads are filtered out');
+
+// Duplicate URLs are collapsed.
+const duplicateFixture = htmlFixture.replace(
+  'https%3A%2F%2Fitsfoss.com%2Fandroid%2Don%2Ddevice%2Dai%2F',
+  'https%3A%2F%2Fgithub.com%2Fdineshsoudagar%2Flocal%2Dllms%2Don%2Dandroid',
+);
+assert.equal(parseHtmlResults(duplicateFixture).length, 1, 'duplicate URLs are removed');
+
+// ---------------------------------------------------------------------------
+// 9. DuckDuckGo Instant Answer parser
+// ---------------------------------------------------------------------------
+
+const instantFixture = {
+  Heading: 'Quantum computing',
+  AbstractText: 'A quantum computer represents and processes information using quantum states.',
+  AbstractURL: 'https://en.wikipedia.org/wiki/Quantum_computing',
+  Results: [
+    {
+      FirstURL: 'https://example.com/quantum-supremacy',
+      Text: 'Quantum supremacy - a milestone where a quantum device outperforms a classical one.',
+    },
+  ],
+  RelatedTopics: [
+    {
+      FirstURL: 'https://example.com/qubit',
+      Text: 'Qubit - the basic unit of quantum information.',
+    },
+    {
+      Name: 'More',
+      Topics: [
+        {
+          FirstURL: 'https://example.com/quantum-gate',
+          Text: 'Quantum gate - an operation on qubits.',
+        },
+      ],
+    },
+    { Text: 'Topic without a URL is ignored.' },
+  ],
+};
+
+const instantResults = parseInstantAnswer(instantFixture);
+assert.equal(instantResults.length, 4);
+assert.equal(instantResults[0].title, 'Quantum computing');
+assert.equal(instantResults[0].url, 'https://en.wikipedia.org/wiki/Quantum_computing');
+assert.equal(instantResults[0].source, 'duckduckgo-instant');
+assert.ok(instantResults.every((r) => r.url.startsWith('https://')));
+assert.equal(parseInstantAnswer({}, 6).length, 0);
+assert.deepEqual(parseInstantAnswer(null), []);
+
+// ---------------------------------------------------------------------------
+// 10. Wikipedia search parser
+// ---------------------------------------------------------------------------
+
+const wikiFixture = {
+  query: {
+    search: [
+      {
+        title: 'Quantum computing',
+        snippet: 'A <span class="searchmatch">quantum</span> computer exploits quantum mechanics.',
+      },
+      {
+        title: 'Qubit',
+        snippet: 'A <span class="searchmatch">qubit</span> is the basic unit of quantum information.',
+      },
+    ],
+  },
+};
+
+const wikiResults = parseWikipediaSearch(wikiFixture, 'en');
+assert.equal(wikiResults.length, 2);
+assert.equal(wikiResults[0].title, 'Quantum computing');
+assert.equal(wikiResults[0].url, 'https://en.wikipedia.org/wiki/Quantum_computing');
+assert.ok(!wikiResults[0].snippet.includes('<span'), 'wiki highlight tags are stripped');
+assert.ok(!wikiResults[0].snippet.includes('&nbsp;'));
+assert.equal(wikiResults[0].source, 'wikipedia');
+assert.equal(
+  parseWikipediaSearch(wikiFixture, 'hi')[0].url,
+  'https://hi.wikipedia.org/wiki/Quantum_computing',
+);
+assert.deepEqual(parseWikipediaSearch({ query: { search: [] } }), []);
+assert.deepEqual(parseWikipediaSearch(null), []);
+
+// ---------------------------------------------------------------------------
+// 11. Provider fallback + cache (mocked network, no real requests)
+// ---------------------------------------------------------------------------
+
+const originalFetch = globalThis.fetch;
+
+function htmlResponse(html: string): Response {
+  return {
+    ok: true,
+    status: 200,
+    text: async () => html,
+  } as unknown as Response;
+}
+
+function jsonResponse(value: unknown): Response {
+  return {
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify(value),
+  } as unknown as Response;
+}
+
+const emptyWikiResponse = { query: { search: [] } };
+
+try {
+  // (a) HTML endpoint success → results come from DuckDuckGo and are cached.
+  clearSearchCache();
+  let calls = 0;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    calls += 1;
+    const url = String(input);
+    if (url.includes('html.duckduckgo.com')) return htmlResponse(htmlFixture);
+    throw new Error(`unexpected fetch: ${url}`);
+  }) as typeof fetch;
+
+  const liveResults = await searchWeb('local llm android');
+  assert.equal(liveResults.length, 2);
+  assert.equal(liveResults[0].source, 'duckduckgo');
+  assert.equal(calls, 1, 'only the primary HTML endpoint was needed');
+
+  const cachedResults = await searchWeb('local llm android');
+  assert.deepEqual(cachedResults, liveResults);
+  assert.equal(calls, 1, 'second identical search uses the in-memory cache');
+
+  // (b) DDG HTML/Lite blocked → Wikipedia fallback supplies results.
+  clearSearchCache();
+  const blockedHtml = `<html><body><div class="anomaly-modal">bots use DuckDuckGo too</div></body></html>`;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes('duckduckgo.com')) return htmlResponse(blockedHtml);
+    if (url.includes('wikipedia.org')) return jsonResponse(wikiFixture);
+    throw new Error(`unexpected fetch: ${url}`);
+  }) as typeof fetch;
+
+  const fallbackResults = await searchWeb('quantum computing');
+  assert.equal(fallbackResults.length, 2);
+  assert.equal(fallbackResults[0].source, 'wikipedia');
+
+  // (c) Everything blocked → typed blocked error (not a generic failure).
+  clearSearchCache();
+  globalThis.fetch = (async () => htmlResponse(blockedHtml)) as typeof fetch;
+  await assert.rejects(
+    () => searchWeb('anything at all'),
+    (err: unknown) => err instanceof WebSearchError && err.code === 'blocked',
+  );
+
+  // (d) No route to the network → typed offline error.
+  clearSearchCache();
+  globalThis.fetch = (async () => {
+    throw new TypeError('Network request failed');
+  }) as typeof fetch;
+  await assert.rejects(
+    () => searchWeb('weather tomorrow'),
+    (err: unknown) => err instanceof WebSearchError && err.code === 'offline',
+  );
+
+  // (e) Valid responses but zero results → typed no-results error.
+  clearSearchCache();
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes('wikipedia.org')) return jsonResponse(emptyWikiResponse);
+    if (url.includes('duckduckgo.com')) {
+      return url.includes('api.duckduckgo.com')
+        ? jsonResponse({})
+        : htmlResponse('<html><body>No results.</body></html>');
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  }) as typeof fetch;
+  await assert.rejects(
+    () => searchWeb('zzzzzzzzzzzzzzzz'),
+    (err: unknown) => err instanceof WebSearchError && err.code === 'no-results',
+  );
+
+  // (f) HTTP 429 is classified as a block, not a generic failure.
+  clearSearchCache();
+  globalThis.fetch = (async () => ({
+    ok: false,
+    status: 429,
+    text: async () => 'Too Many Requests',
+  })) as unknown as typeof fetch;
+  await assert.rejects(
+    () => searchWeb('rate limited query'),
+    (err: unknown) => err instanceof WebSearchError && err.code === 'blocked',
+  );
+
+  // (g) Blank queries never touch the network.
+  clearSearchCache();
+  await assert.rejects(
+    () => searchWeb('   '),
+    (err: unknown) => err instanceof WebSearchError && err.code === 'empty-query',
+  );
+} finally {
+  globalThis.fetch = originalFetch;
+}
 
 console.log('ALL_WEB_SEARCH_TESTS_PASSED');

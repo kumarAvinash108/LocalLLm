@@ -24,7 +24,20 @@
     "visionIncluded": "इमेज • टेक्स्ट + ऑब्जेक्ट ऑफ़लाइन पढ़े गए",
     "labelsIncluded": "ऑब्जेक्ट पहचाने गए",
     "labelsNone": "इमेज में कुछ पहचाना नहीं गया",
-    "visionUnavailable": "इमेज विश्लेषण उपलब्ध नहीं (विज़न के लिए dev build चाहिए)"
+    "visionUnavailable": "इमेज विश्लेषण उपलब्ध नहीं (विज़न के लिए dev build चाहिए)",
+    "attachFile": "फ़ाइल अपलोड करें (PDF, TXT, Docs)",
+    "askAboutFiles": "फ़ाइल के बारे में पूछें...",
+    "askAboutAttachments": "संलग्न फ़ाइलों और इमेज के बारे में पूछें...",
+    "readingFiles": "डिवाइस पर फ़ाइल पढ़ी जा रही है…",
+    "filesReadOffline": "फ़ाइल(ें) • ऑफ़लाइन पढ़ी गईं",
+    "fileLimitTitle": "सीमा समाप्त",
+    "fileLimitMessage": "आप प्रति संदेश अधिकतम 3 फ़ाइलें संलग्न कर सकते हैं।",
+    "attachFileError": "फ़ाइल संलग्न नहीं की जा सकी",
+    "webSearch": "वेब खोज चालू/बंद करें",
+    "searchingWeb": "वेब में खोजा जा रहा है…",
+    "webSearchOn": "वेब खोज चालू — लाइव परिणाम उपयोग होंगे",
+    "searchFailedTitle": "वेब खोज विफल रही",
+    "sendWithoutSearch": "खोज के बिना भेजें"
   },
   "sidebar": {
     "title": "चैट इतिहास",

@@ -25,7 +25,20 @@
     "visionIncluded": "imagen(es) • texto + objetos leídos sin conexión",
     "labelsIncluded": "objetos reconocidos",
     "labelsNone": "Nada reconocible en la(s) imagen(es)",
-    "visionUnavailable": "Análisis no disponible (visión necesita una build de desarrollo)"
+    "visionUnavailable": "Análisis no disponible (visión necesita una build de desarrollo)",
+    "attachFile": "Subir archivo (PDF, TXT, Docs)",
+    "askAboutFiles": "Pregunta sobre el/los archivo(s)...",
+    "askAboutAttachments": "Pregunta sobre los archivos e imágenes adjuntos...",
+    "readingFiles": "Leyendo archivo(s) en el dispositivo…",
+    "filesReadOffline": "archivo(s) • leído(s) sin conexión",
+    "fileLimitTitle": "Límite alcanzado",
+    "fileLimitMessage": "Puedes adjuntar hasta 3 archivos por mensaje.",
+    "attachFileError": "No se pudo adjuntar el archivo",
+    "webSearch": "Activar o desactivar búsqueda web",
+    "searchingWeb": "Buscando en la web…",
+    "webSearchOn": "búsqueda web activada — se usarán resultados en vivo",
+    "searchFailedTitle": "La búsqueda web falló",
+    "sendWithoutSearch": "Enviar sin búsqueda"
   },
   "sidebar": {
     "title": "Historial de Chats",

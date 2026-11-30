@@ -2,7 +2,7 @@ import { Share } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
-import { Conversation, Message } from '../types';
+import { Conversation, Message, WebSearchResult } from '../types';
 import { formatLabels } from './imageRecognition';
 
 export type ExportFormat = 'markdown' | 'text' | 'json';
@@ -44,6 +44,22 @@ function formatMessageImages(m: Message): string {
   return lines.join('\n');
 }
 
+function formatMessageFiles(m: Message): string {
+  if (!m.files || m.files.length === 0) return '';
+  return m.files
+    .map((f) => {
+      const note = f.extractNote ? ` — ${f.extractNote}` : '';
+      return `*[Attached File: ${f.name} (${f.fileType.toUpperCase()})${note}]*`;
+    })
+    .join('\n');
+}
+
+function formatMessageWebResults(m: Message): string {
+  if (!m.webResults || m.webResults.length === 0) return '';
+  const lines = m.webResults.map((r, i) => `${i + 1}. [${r.title}](${r.url})`);
+  return `*[Web search results]*\n${lines.join('\n')}`;
+}
+
 /**
  * Converts a Conversation to a clean, readable Markdown string.
  */
@@ -64,6 +80,16 @@ export function conversationToMarkdown(conversation: Conversation): string {
     const imgText = formatMessageImages(msg);
     if (imgText) {
       lines.push(`${imgText}\n`);
+    }
+
+    const fileText = formatMessageFiles(msg);
+    if (fileText) {
+      lines.push(`${fileText}\n`);
+    }
+
+    const webText = formatMessageWebResults(msg);
+    if (webText) {
+      lines.push(`${webText}\n`);
     }
 
     if (msg.content) {
@@ -93,6 +119,18 @@ export function conversationToPlainText(conversation: Conversation): string {
 
     if (msg.images && msg.images.length > 0) {
       lines.push(`[Attached ${msg.images.length} image(s)]`);
+    }
+
+    if (msg.files && msg.files.length > 0) {
+      lines.push(
+        `[Attached files: ${msg.files.map((f) => `${f.name} (${f.fileType})`).join(', ')}]`,
+      );
+    }
+
+    if (msg.webResults && msg.webResults.length > 0) {
+      lines.push(
+        `[Web search results: ${msg.webResults.map((r, i) => `${i + 1}. ${r.title} — ${r.url}`).join(' | ')}]`,
+      );
     }
 
     if (msg.content) {
@@ -202,6 +240,41 @@ export async function exportConversationFile(
 }
 
 /**
+ * Backups are user-provided files: keep only well-formed, http(s) web
+ * results so a malformed/malicious import cannot crash or navigate to an
+ * unexpected scheme when a result row is tapped.
+ */
+function normalizeImportedWebResults(value: unknown): WebSearchResult[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: WebSearchResult[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Partial<WebSearchResult>;
+    if (
+      typeof r.title !== 'string' ||
+      typeof r.url !== 'string' ||
+      !/^https?:\/\//i.test(r.url)
+    ) {
+      continue;
+    }
+    const snippet = typeof r.snippet === 'string' ? r.snippet : '';
+    const source =
+      r.source === 'wikipedia' ||
+      r.source === 'duckduckgo-instant' ||
+      r.source === 'duckduckgo'
+        ? r.source
+        : undefined;
+    out.push({
+      title: r.title,
+      url: r.url,
+      snippet,
+      ...(source ? { source } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/**
  * Prompts user to select a JSON backup file and parses it into Conversation objects.
  */
 export async function importConversationsFromFile(): Promise<Conversation[]> {
@@ -244,6 +317,8 @@ export async function importConversationsFromFile(): Promise<Conversation[]> {
             content: m.content || '',
             timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
             images: m.images,
+            files: m.files,
+            webResults: normalizeImportedWebResults(m.webResults),
           })),
           createdAt: typeof conv.createdAt === 'number' ? conv.createdAt : Date.now(),
           updatedAt: typeof conv.updatedAt === 'number' ? conv.updatedAt : Date.now(),

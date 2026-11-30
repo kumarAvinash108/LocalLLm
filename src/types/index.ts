@@ -31,12 +31,54 @@ export interface ImageAttachment {
   visionEngine?: 'mirage' | 'mlkit';
 }
 
+export interface FileAttachment {
+  id: string;
+  /** Original display filename (e.g. "report.pdf", "notes.txt"). */
+  name: string;
+  /** Local file:// URI persisted under the app's document directory (when available). */
+  uri: string;
+  /** MIME type reported by the picker or inferred from extension. */
+  mimeType?: string;
+  /** Original file size in bytes. */
+  size?: number;
+  /** Detected file category/extension label (e.g. "pdf", "txt", "docx", "code", "binary"). */
+  fileType: string;
+  /** Extracted plain text ready to feed to the offline LLM. */
+  extractedText?: string;
+  /** Total extracted characters before storage truncation. */
+  extractedChars?: number;
+  /** Extraction outcome. */
+  extractState: 'done' | 'empty' | 'unsupported' | 'error';
+  /** Optional status or metadata note (e.g. "12 pages", "Scanned PDF — no selectable text"). */
+  extractNote?: string;
+}
+
+/** Which keyless provider supplied a web result. */
+export type WebSearchSource = 'duckduckgo' | 'duckduckgo-instant' | 'wikipedia';
+
+export interface WebSearchResult {
+  /** Result headline as shown on the search page. */
+  title: string;
+  /** Real destination URL (DuckDuckGo redirect already unwrapped). */
+  url: string;
+  /** Short description snippet from the results page. */
+  snippet: string;
+  /**
+   * Provider that supplied this result. Absent on chats saved before the
+   * multi-provider fallback was added — treat those as DuckDuckGo.
+   */
+  source?: WebSearchSource;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: number;
   images?: ImageAttachment[];
+  files?: FileAttachment[];
+  /** Live DuckDuckGo results fetched when the web-search toggle was on. */
+  webResults?: WebSearchResult[];
 }
 
 export interface Conversation {

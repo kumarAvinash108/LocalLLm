@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "LocalLLM",
-    "slug": "localllm",
+    "slug": "LocalLLM",
     "description": "Run open-weight AI models directly on your device. Download GGUF models once and chat privately, even offline.",
     "scheme": "localllm",
     "githubUrl": "https://github.com/kumarAvinash108/LocalLLm",

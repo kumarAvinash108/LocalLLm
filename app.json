@@ -5,7 +5,7 @@
     "description": "Run open-weight AI models directly on your device. Download GGUF models once and chat privately, even offline.",
     "scheme": "localllm",
     "githubUrl": "https://github.com/kumarAvinash108/LocalLLm",
-    "version": "1.3.1",
+    "version": "1.3.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -13,11 +13,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.kumaravinash108.localllm",
-      "buildNumber": "14"
+      "buildNumber": "15"
     },
     "android": {
       "package": "com.kumaravinash108.localllm",
-      "versionCode": 14,
+      "versionCode": 15,
       "minSdkVersion": 24,
       "permissions": [
         "INTERNET",
